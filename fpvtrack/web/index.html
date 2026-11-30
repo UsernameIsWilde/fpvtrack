@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV Track</title>
+<style>
+  :root { --bg: #020617; --panel: #0f172a; --line: #1e293b; --text: #f1f5f9; --soft: #94a3b8; --faint: #64748b; --amber: #f59e0b; --green: #10b981; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; border: 0; border-radius: 8px; cursor: pointer; background: var(--line); padding: 6px 10px; }
+  button:hover { background: #334155; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.main { background: var(--amber); color: #0f172a; font-weight: 700; padding: 8px 14px; }
+  button.main:hover { background: #fbbf24; }
+  button.small { font-size: 12px; color: #cbd5e1; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  header .logo { font-weight: 900; letter-spacing: -0.01em; margin-right: 8px; }
+  header .logo span { color: var(--amber); }
+  #file { color: var(--soft); max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #course { margin-left: auto; font-size: 12px; color: var(--faint); display: flex; align-items: center; gap: 8px; }
+  #course strong { color: #cbd5e1; }
+  main { flex: 1; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .box { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #000; }
+  .box video, .box canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .box .label { position: absolute; top: 8px; left: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+  .cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; }
+  #empty { color: var(--soft); background: transparent; border-radius: 0; font-size: 14px; }
+  #empty:hover { background: transparent; color: var(--text); }
+  #job { background: rgba(2, 6, 23, 0.95); }
+  #job .title { font-weight: 700; }
+  #job .bar { width: 100%; max-width: 28rem; height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
+  #job .bar div { height: 100%; background: #fbbf24; transition: width 0.5s; }
+  #job .detail { font-size: 12px; color: var(--soft); }
+  #job .note { font-size: 11px; color: var(--faint); max-width: 28rem; }
+  .spinner { width: 30px; height: 30px; border: 3px solid var(--line); border-top-color: #fbbf24; border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #bottom { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+  #message { color: #fda4af; display: flex; gap: 8px; align-items: flex-start; }
+  #message span { flex: 1; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #status { flex: 1; min-width: 16rem; color: #cbd5e1; margin: 0; }
+  #progress { display: flex; align-items: center; gap: 16px; }
+  #barbox { position: relative; flex: 1; height: 20px; background: var(--line); border-radius: 999px; }
+  #bar { position: absolute; inset: 0 auto 0 0; background: var(--green); border-radius: 999px; }
+  #barbox .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--faint); }
+  #barbox .tick.behind { background: rgba(2, 6, 23, 0.6); }
+  #percent { font-size: 30px; font-weight: 900; width: 6rem; text-align: right; font-variant-numeric: tabular-nums; }
+  #laps { display: flex; flex-wrap: wrap; gap: 6px; }
+  #laps span { background: var(--line); border-radius: 5px; padding: 2px 8px; font-size: 12px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+  #laps span.now { background: #059669; color: #fff; }
+  #laps strong.best { color: #d8b4fe; }
+  #picker { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10; }
+  #picker .window { background: var(--panel); border: 1px solid #334155; border-radius: 12px; width: 100%; max-width: 42rem; max-height: 80vh; display: flex; flex-direction: column; }
+  #picker .top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 700; }
+  #places { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  #where { padding: 8px 16px; font: 12px ui-monospace, monospace; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #entries { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+  #entries button { display: flex; width: 100%; text-align: left; background: transparent; gap: 8px; align-items: center; border-radius: 6px; }
+  #entries button:hover { background: var(--line); }
+  #entries button.file:hover { background: rgba(245, 158, 11, 0.2); }
+  #entries .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #entries .size { font-size: 12px; color: var(--faint); }
+  #hint { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--faint); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body data-testid="track-view">
+<header>
+  <span class="logo"><span>◍</span> FPV Track</span>
+  <button class="main" id="open" data-testid="track-open">Open DVR</button>
+  <span id="file">no recording</span>
+  <span id="course" data-testid="track-name" hidden></span>
+</header>
+
+<main>
+  <div class="box">
+    <video id="video" muted playsinline data-testid="track-video"></video>
+    <button class="cover" id="empty">Open a DVR recording</button>
+    <div class="cover" id="job" data-testid="track-job" hidden>
+      <div class="spinner"></div>
+      <div class="title" id="jobtitle"></div>
+      <div class="bar"><div id="jobbar"></div></div>
+      <div class="detail" id="jobdetail" data-testid="track-job-message"></div>
+      <div class="note" id="jobnote"></div>
+    </div>
+  </div>
+
+  <div class="box" style="background: var(--bg)">
+    <canvas id="canvas" data-testid="track-canvas"></canvas>
+    <span class="label">Course from above</span>
+  </div>
+
+  <div id="bottom">
+    <div id="message" data-testid="track-message" hidden><span></span><button class="small" id="dismiss">✕</button></div>
+    <div class="row">
+      <p id="status" data-testid="track-status"></p>
+      <button id="gate" data-testid="track-gate" title="Press when the quad flies through a gate. The first gate you mark is the start line." hidden>⚑ Gate here (G)</button>
+      <button id="ungate" title="Remove the gate marked last in the recording" hidden>↶</button>
+      <button class="small" id="rebuild" title="If this recording is of another course" hidden>Build a new course from this recording</button>
+    </div>
+    <div id="progress" hidden>
+      <div id="barbox"><div id="bar" data-testid="track-bar"></div></div>
+      <span id="percent" data-testid="track-percent">–</span>
+    </div>
+    <div id="laps" data-testid="track-laps" hidden></div>
+  </div>
+</main>
+
+<div id="picker" data-testid="track-picker" hidden>
+  <div class="window">
+    <div class="top"><span>Open a DVR recording</span><button class="small" id="closepicker" aria-label="Close">✕</button></div>
+    <div id="places"></div>
+    <div id="where"></div>
+    <div id="entries"></div>
+    <div id="hint"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// The page shows what the local server works out; nothing is measured here.
+//   track  : the course (a closed line seen from above, the start line, the gates)
+//   follow : the recording the course was built from, on that course (worked out when it was built)
+//   live   : any other recording: it plays at once, its frames are sent to the server as they are
+//            played, and the server answers each with where the quad is. As a live feed would be.
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const canvas = $('canvas');
+const grab = document.createElement('canvas');
+let track = null, follow = null, opened = null, job = null, marks = null, lastShown = -1;
+let live = null, liveState = null, liveRate = { frames: 0, since: 0, perSecond: 0, ms: 0 };
+
+async function api(url, options) {
+  const init = options && options.body && typeof options.body === 'string' ? { ...options, headers: { 'Content-Type': 'application/json' } } : options;
+  const response = await fetch('/api/track/' + url, init);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `The server answered ${response.status}.`);
+  return data;
+}
+const frac = (v) => ((v % 1) + 1) % 1;
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const megabytes = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
+const say = (text) => { $('message').hidden = !text; $('message').firstElementChild.textContent = text || ''; };
+
+/** The point of the course at a place 0..1. */
+function pointAt(line, place) {
+  const n = line.length, f = frac(place) * n, i = Math.floor(f) % n, j = (i + 1) % n, k = f - Math.floor(f);
+  return [line[i][0] + (line[j][0] - line[i][0]) * k, line[i][1] + (line[j][1] - line[i][1]) * k];
+}
+
+/** What is known about the moment the video shows. */
+function at(t) {
+  if (live) return liveState ? { place: liveState.place, progress: liveState.progress } : { place: null, progress: null };
+  if (!follow) return { place: null, progress: null };
+  const i = Math.max(0, Math.min(follow.place.length - 1, Math.round(t * follow.fps)));
+  return { place: follow.place[i], progress: follow.progress[i] };
+}
+
+/** The gates with where they are on the bar, the passes of the start line and the laps: of the live feed, or of the recording worked out before. */
+function flight() {
+  if (live && track) {
+    const gates = track.gates.map((place, i) => ({ g: i + 1, share: frac(place - track.start) }));
+    return { gates, passes: liveState ? liveState.passes : [], laps: liveState ? liveState.laps : [] };
+  }
+  if (follow) return { gates: follow.gates, passes: follow.passes, laps: follow.laps };
+  return null;
+}
+
+function draw() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#0f1b33'; ctx.lineWidth = 1;
+  for (let x = 0; x <= w; x += 40) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); ctx.stroke(); }
+  for (let y = 0; y <= h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); ctx.stroke(); }
+  if (!track || !track.line || track.line.length < 3) return;
+  const line = track.line;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y] of line) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const pad = 30, k = Math.min((w - 2 * pad) / Math.max(1e-6, maxX - minX), (h - 2 * pad) / Math.max(1e-6, maxY - minY));
+  const ox = (w - (maxX - minX) * k) / 2 - minX * k, oy = (h - (maxY - minY) * k) / 2 - minY * k;
+  const on = (place) => { const [x, y] = pointAt(line, place); return [ox + x * k, oy + y * k]; };
+  const here = at(video.currentTime || 0);
+  const lapBegun = here.progress !== null && here.progress >= 0;
+  const share = here.progress !== null ? frac(here.progress) : 0;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  line.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * k, oy + y * k) : ctx.moveTo(ox + x * k, oy + y * k)));
+  ctx.closePath(); ctx.strokeStyle = '#475569'; ctx.lineWidth = 5; ctx.stroke();
+  // the part of this lap that is behind the quad
+  if (here.place !== null && lapBegun) {
+    const span = frac(here.place - track.start), steps = Math.max(2, Math.ceil(span * line.length));
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) { const [x, y] = on(track.start + (span * i) / steps); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 5; ctx.stroke();
+  }
+  // the start line, across the course
+  { const [x, y] = on(track.start), [x2, y2] = on(track.start + 0.004), len = Math.hypot(x2 - x, y2 - y) || 1, nx = (-(y2 - y) / len) * 11, ny = ((x2 - x) / len) * 11;
+    ctx.beginPath(); ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + nx, y + ny); ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3; ctx.stroke(); }
+  ctx.font = '700 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  track.gates.forEach((place, i) => {
+    const passed = lapBegun && frac(place - track.start) <= share + 1e-6, [x, y] = on(place);
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, 2 * Math.PI); ctx.fillStyle = passed ? '#059669' : '#0f172a'; ctx.fill();
+    ctx.strokeStyle = passed ? '#6ee7b7' : '#94a3b8'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = passed ? '#ecfdf5' : '#cbd5e1'; ctx.fillText(String(i + 1), x, y + 0.5);
+  });
+  if (here.place !== null) {
+    const [x, y] = on(here.place);
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(251, 191, 36, 0.25)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI); ctx.fillStyle = '#fbbf24'; ctx.fill(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+
+/** Gates are marked on the recording the course was built from. */
+const isSource = () => Boolean(track && opened && track.sourcePath && opened.path === track.sourcePath);
+const gateTimes = () => marks || (track ? track.gateTimes : []) || [];
+
+/** Everything on the page that does not change with the video's clock. */
+function render() {
+  $('file').textContent = opened ? opened.name : 'no recording';
+  $('file').title = opened ? opened.path : '';
+  $('open').disabled = Boolean(job);
+  $('empty').hidden = Boolean(opened || job);
+  video.controls = Boolean(opened);
+  $('job').hidden = !job;
+  if (job) {
+    const doing = { build: 'Building the course from', gates: 'Placing the gates on', preview: 'Making a copy the browser can play of', follow: 'Following' }[job.kind] || 'Working on';
+    $('jobtitle').textContent = `${doing} ${job.name}`;
+    $('jobbar').style.width = `${Math.round(job.progress * 100)}%`;
+    $('jobdetail').textContent = `${Math.round(job.progress * 100)}% · ${job.message} · ${clock(job.seconds || 0)}`;
+    $('jobnote').hidden = job.kind !== 'build' && job.kind !== 'preview';
+    $('jobnote').textContent = job.kind === 'build'
+      ? 'Working out where the camera was takes a long while (on a laptop, about an hour for a two-minute recording). It is done once: the course is kept, and this page can be closed and opened again meanwhile.'
+      : 'The browser cannot play this kind of file as it is. Once the copy is there, the recording is followed as it plays.';
+  }
+  const course = $('course');
+  course.hidden = !track;
+  if (track) {
+    course.innerHTML = '';
+    const text = document.createElement('span');
+    text.innerHTML = `Course: <strong></strong> · lap about ${track.period.toFixed(1)} s${track.gates.length ? ` · ${track.gates.length} ${track.gates.length === 1 ? 'gate' : 'gates'}` : ''}`;
+    text.querySelector('strong').textContent = track.name;
+    const fresh = document.createElement('button');
+    fresh.className = 'small'; fresh.textContent = 'New course'; fresh.disabled = Boolean(job);
+    fresh.title = 'The next recording you open builds a new course'; fresh.dataset.testid = 'track-new'; fresh.onclick = newCourse;
+    course.append(text, fresh);
+  }
+  const source = isSource() && !job, times = gateTimes();
+  $('gate').hidden = !source;
+  $('gate').textContent = `⚑ Gate here (G)${times.length ? ` · ${times.length}` : ''}`;
+  $('ungate').hidden = !(source && times.length);
+  $('rebuild').hidden = !(opened && track && !isSource() && !job);
+  const shown = flight();
+  $('progress').hidden = !(track && shown);
+  const box = $('barbox');
+  box.querySelectorAll('.tick').forEach((el) => el.remove());
+  if (shown) for (const gate of shown.gates) { const el = document.createElement('div'); el.className = 'tick'; el.style.left = `${gate.share * 100}%`; el.dataset.share = gate.share; box.append(el); }
+  lastShown = -1;
+  tick();
+}
+
+/** What changes with the video's clock: the status line, the bar, the lap that is being flown. */
+function tick() {
+  const t = video.currentTime || 0;
+  if (Math.abs(t - lastShown) < 0.08) return;
+  lastShown = t;
+  const here = at(t), flying = here.place !== null, lapBegun = here.progress !== null && here.progress >= 0;
+  const lap = lapBegun ? Math.floor(here.progress) + 1 : 0, share = here.progress !== null ? frac(here.progress) : 0;
+  const shown = flight();
+  const lapStart = shown && lapBegun ? shown.passes[lap - 1] : undefined;
+  const behind = shown && lapBegun ? shown.gates.filter((g) => g.share <= share + 1e-6).length : 0;
+  let status;
+  if (job) status = '';
+  else if (!track) status = 'Open a DVR recording in which the course is flown at least three times. The course is built from it.';
+  else if (!shown) status = `Course from ${track.name}. Open a recording of this course: the quad is followed on it as it plays.`;
+  else if (live && !liveState) status = 'Play the recording: the quad is followed from the frames as they are played.';
+  else if (live && liveState.status === 'standing') status = 'The quad stands.';
+  else if (live && liveState.status === 'searching') status = 'Looking for the place on the course…';
+  else if (!flying) status = follow && t < follow.takeoff ? 'The quad stands.' : 'The quad is not flying.';
+  else if (!lapBegun) status = 'On the way to the start line';
+  else status = `Lap ${lap}${shown.gates.length ? ` · gate ${behind} of ${shown.gates.length}` : ''}${lapStart !== undefined ? ` · ${Math.max(0, t - lapStart).toFixed(1)} s` : ''}`;
+  if (live && liveRate.perSecond > 0) status += `   ·   live, ${liveRate.perSecond.toFixed(0)} frames a second looked at, ${Math.round(liveRate.ms)} ms each`;
+  $('status').textContent = status;
+  $('bar').style.width = `${lapBegun ? share * 100 : 0}%`;
+  $('percent').textContent = lapBegun ? `${Math.round(share * 100)}%` : '–';
+  $('barbox').querySelectorAll('.tick').forEach((el) => el.classList.toggle('behind', lapBegun && Number(el.dataset.share) <= share + 1e-6));
+  const laps = shown ? shown.laps : [];
+  $('laps').hidden = !laps.length;
+  const best = laps.length ? Math.min(...laps.map((l) => l.time)) : null;
+  $('laps').innerHTML = laps.map((l) => `<span class="${l.n === lap ? 'now' : ''}">L${l.n} <strong class="${best !== null && Math.abs(l.time - best) < 1e-6 ? 'best' : ''}">${l.time.toFixed(2)}</strong></span>`).join('');
+}
+
+async function loadTrack(id) { track = id ? await api(`track/${id}`) : null; }
+
+/** Waits for a job, showing how far it is; resolves with the finished job. */
+async function wait(id) {
+  for (;;) {
+    job = await api(`job/${id}`);
+    render();
+    if (job.state !== 'running') return job;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  }
+}
+
+async function show(done, path) {
+  if (done.state === 'error') { say(done.error || 'It could not be done.'); job = null; render(); return; }
+  if (done.trackId) await loadTrack(done.trackId);
+  if (done.videoKey) {
+    follow = await api(`video/${done.videoKey}/follow`);
+    const changed = !opened || opened.key !== done.videoKey;
+    opened = { key: done.videoKey, path: path || '', name: follow.video };
+    if (changed) { video.src = `/api/track/video/${done.videoKey}/preview.mp4`; video.load(); }
+  } else if (opened && opened.key) follow = await api(`video/${opened.key}/follow`);
+  marks = null; job = null;
+  render();
+}
+
+function forget() {
+  follow = null; opened = null; live = null; liveState = null; liveRate = { frames: 0, since: 0, perSecond: 0, ms: 0 };
+  video.removeAttribute('src'); video.load();
+}
+
+/**
+ * Opening a recording.
+ *  - No course yet (or a new one is asked for): the course is built from it. That takes long.
+ *  - The recording the course was built from: shown as it was worked out then (gates are marked on it).
+ *  - Any other recording: it plays at once and is followed live, from its frames as they are played.
+ */
+async function open(path, mode) {
+  say(null);
+  $('picker').hidden = true;
+  try {
+    if (!track || mode === 'build' || (track.sourcePath && path === track.sourcePath)) {
+      const started = await api('open', { method: 'POST', body: JSON.stringify({ path, mode: mode || 'auto' }) });
+      forget();
+      await show(await wait(started.job), path);
+      return;
+    }
+    forget();
+    render();
+    let started = await api('live/start', { method: 'POST', body: JSON.stringify({ path }) });
+    if (started.job) {  // a copy the browser can play had to be made first
+      const done = await wait(started.job);
+      job = null;
+      if (done.state === 'error') { say(done.error || 'It could not be done.'); render(); return; }
+      started = await api('live/start', { method: 'POST', body: JSON.stringify({ path }) });
+    }
+    live = started;
+    opened = { key: null, path: started.path, name: started.name };
+    video.src = started.video; video.load();
+    video.play().catch(() => {});
+    render();
+  } catch (error) { say(error.message); job = null; render(); }
+}
+
+/**
+ * The live feed: the frame the video shows now goes to the server, the answer says where the quad is.
+ * One frame at a time, at most ten a second; a frame that would only repeat the last one is not sent.
+ */
+let pumping = false, lastSent = -1;
+async function pump() {
+  if (pumping || !live || job || video.readyState < 2 || !video.videoWidth) return;
+  const t = video.currentTime;
+  if (Math.abs(t - lastSent) < 0.095) return;
+  pumping = true;
+  const feed = live;
+  try {
+    const [cx, cy, cw, ch] = feed.crop;
+    const sw = cw * video.videoWidth, sh = ch * video.videoHeight;
+    grab.width = feed.width || 224; grab.height = Math.max(2, Math.round((grab.width * sh) / sw));
+    grab.getContext('2d').drawImage(video, cx * video.videoWidth, cy * video.videoHeight, sw, sh, 0, 0, grab.width, grab.height);
+    const blob = await new Promise((resolve) => grab.toBlob(resolve, 'image/jpeg', 0.85));
+    lastSent = t;
+    const answer = await api(`live/${feed.session}/frame?t=${t.toFixed(3)}`, { method: 'POST', body: blob });
+    if (live === feed) {
+      liveState = answer;
+      const now = performance.now();
+      liveRate.frames++;
+      liveRate.ms = liveRate.ms ? 0.9 * liveRate.ms + 0.1 * answer.ms : answer.ms;
+      if (now - liveRate.since > 1000) { liveRate.perSecond = (liveRate.frames * 1000) / (now - liveRate.since || 1); liveRate.frames = 0; liveRate.since = now; }
+      lastShown = -1;
+    }
+  } catch (error) { if (live === feed) say(error.message); }
+  pumping = false;
+}
+
+async function browse(dir) {
+  try {
+    const listing = await api('browse' + (dir ? `?dir=${encodeURIComponent(dir)}` : ''));
+    $('where').textContent = listing.dir; $('where').title = listing.dir;
+    $('hint').textContent = track ? `The recording is followed on the course from ${track.name}, as it plays.` : 'The recording builds the course: it should show at least three laps.';
+    const places = $('places'); places.innerHTML = '';
+    for (const place of listing.places) { const b = document.createElement('button'); b.className = 'small'; b.textContent = place; b.onclick = () => browse(place); places.append(b); }
+    const entries = $('entries'); entries.innerHTML = '';
+    const add = (icon, name, size, className, action) => {
+      const b = document.createElement('button'); b.className = className;
+      const i = document.createElement('span'); i.textContent = icon;
+      const n = document.createElement('span'); n.className = 'name'; n.textContent = name;
+      b.append(i, n);
+      if (size) { const s = document.createElement('span'); s.className = 'size'; s.textContent = size; b.append(s); }
+      b.onclick = action; entries.append(b); return b;
+    };
+    if (listing.parent) add('📁', '..', '', '', () => browse(listing.parent));
+    for (const d of listing.dirs) add('📁', d.name, '›', '', () => browse(d.path));
+    for (const f of listing.files) add('🎞', f.name, megabytes(f.size), 'file', () => open(f.path)).dataset.testid = 'track-file';
+    if (!listing.dirs.length && !listing.files.length) { const p = document.createElement('p'); p.style.cssText = 'padding: 16px 8px; color: var(--faint)'; p.textContent = 'No folders or recordings here.'; entries.append(p); }
+    $('picker').hidden = false;
+  } catch (error) { say(error.message); }
+}
+
+async function newCourse() {
+  await api('current', { method: 'POST', body: JSON.stringify({ id: null }) });
+  track = null; forget();
+  render();
+}
+
+async function saveGates(times) {
+  if (!track) return;
+  marks = times; render();
+  try {
+    const started = await api(`track/${track.id}/gates`, { method: 'POST', body: JSON.stringify({ times }) });
+    await show(await wait(started.job), opened ? opened.path : null);
+  } catch (error) { say(error.message); job = null; marks = null; render(); }
+}
+function markGate() {
+  if (!isSource() || job) return;
+  const t = Math.round(video.currentTime * 100) / 100, times = gateTimes();
+  if (times.some((g) => Math.abs(g - t) < 0.3)) return;
+  saveGates([...times, t].sort((a, b) => a - b));
+}
+
+$('open').onclick = () => browse();
+$('empty').onclick = () => browse();
+$('closepicker').onclick = () => { $('picker').hidden = true; };
+$('dismiss').onclick = () => say(null);
+$('gate').onclick = markGate;
+$('ungate').onclick = () => saveGates(gateTimes().slice(0, -1));
+$('rebuild').onclick = () => opened && open(opened.path, 'build');
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target && e.target.tagName;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag || '')) return;
+  if (e.key === 'g' || e.key === 'G') markGate();
+  else if (e.key === 'Escape') $('picker').hidden = true;
+  else if (e.code === 'Space' && !/^(BUTTON|VIDEO)$/.test(tag || '') && video.currentSrc) { e.preventDefault(); video.paused ? video.play().catch(() => {}) : video.pause(); }
+});
+
+// the course is redrawn with every screen frame; the numbers beside it a few times a second; the live feed sends its frames
+(function loop() { draw(); tick(); pump(); requestAnimationFrame(loop); })();
+
+// what is there when the page opens: the course, and a job that is still running (the page was reloaded meanwhile)
+(async () => {
+  render();
+  try {
+    const state = await api('state');
+    if (!(state.api >= 3)) say('This page is newer than the server that is running: stop the server (Ctrl+C in its terminal) and start ./run.sh again.');
+    await loadTrack(state.current);
+    render();
+    if (state.job) await show(await wait(state.job), null);
+  } catch (error) { say(`The local server does not answer (${error.message}). Start it with ./run.sh.`); }
+})();
+</script>
+</body>
+</html>
